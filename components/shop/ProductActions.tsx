@@ -8,6 +8,7 @@ import { LowStockBadge } from './LowStockBadge';
 import { SizeGuide } from './SizeGuide';
 import type { ProductVariant } from '@/lib/supabase/types';
 import { getAvailableStock, getVariantDisplayName, getVariantForOptions, getVariantOptionGroups, getVariantOptionValue, isPurchasableVariant, reconcileSelectedOptions } from '@/lib/catalog/variant-options';
+import { RETURN_WINDOW_DAYS } from '@/lib/returns/policy';
 
 type Props = {
   productId: string;
@@ -122,7 +123,7 @@ export function ProductActions({ productId, productSlug, productName, basePriceC
       </div>
 
       <div className="mt-6 text-xs text-brand-500 space-y-1">
-        <p>7 Days Return Policy</p>
+        <p>{RETURN_WINDOW_DAYS} Days Return Policy</p>
         <p>24/7 Dedicated support</p>
         <p>100% Secure Payment</p>
       </div>

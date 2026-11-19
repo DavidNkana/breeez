@@ -6,7 +6,7 @@ import { Drawer } from '@/components/ui/Drawer';
 import { Button } from '@/components/ui/Button';
 import { useCart } from '@/lib/cart/store';
 import { formatRand } from '@/lib/format';
-import { CartItems, ShippingProgress } from './CartItems';
+import { CartItems } from './CartItems';
 
 export function CartDrawer() {
   const [open, setOpen] = useState(false);
@@ -39,7 +39,6 @@ export function CartDrawer() {
               <span className="text-brand-700">Subtotal</span>
               <span className="font-semibold text-brand-950">{formatRand(subtotal)}</span>
             </div>
-            <ShippingProgress subtotal={subtotal} />
             <p className="text-xs text-brand-500">Shipping & taxes calculated at checkout</p>
             <Link href="/checkout" onClick={() => setOpen(false)}>
               <Button fullWidth size="lg">Checkout</Button>

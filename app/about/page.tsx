@@ -10,12 +10,12 @@ export const metadata = {
 
 const VALUES = [
   {
-    title: 'Made for SA homes',
+    title: 'Made for SA style',
     body: 'No global noise. Every product is chosen for how South Africans actually live — women, men, kids, home decor, and kitchen essentials.',
   },
   {
     title: 'Fair, transparent pricing',
-    body: 'You see the deal before checkout. No surprise fees at the end. 7-day returns on unused items.',
+    body: 'You see the deal before checkout. No surprise fees at the end. 4-day returns on unused items.',
   },
   {
     title: 'Local couriers, real tracking',

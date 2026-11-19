@@ -31,7 +31,7 @@ test('Evasale contact constants use the approved customer links', () => {
   assert.equal(brand.contact.phone, '+27 74 777 8886');
   assert.equal(brand.contact.phoneLink, 'tel:+27747778886');
   assert.equal(brand.contact.whatsappLink, 'https://wa.me/27747778886');
-  assert.equal(brand.contact.address.full, 'Bridge Office Park, 3rd, Fehrsen St, Brooklyn, Pretoria, 0181');
+  assert.equal(brand.contact.address.full, 'Regus Centurion Mall, Lower Ground, Office LG134, Heuwel Avenue, Centurion Mall, Centurion, 0157');
   assert.equal(brand.social.facebook, null);
   assert.equal(brand.social.twitter, null);
 });

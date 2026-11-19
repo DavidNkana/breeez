@@ -39,7 +39,7 @@ const STATIC_CATEGORY_FALLBACK: Array<Pick<CategoryListItem, 'slug' | 'name' | '
   { slug: 'plus-size', name: 'Plus Size', imageUrl: 'https://images.unsplash.com/photo-1485968579580-b6d095142e6e?w=600&h=600&fit=crop&q=80', showOnHome: false },
   { slug: 'shoes', name: 'Shoes', imageUrl: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=600&h=600&fit=crop&q=80', showOnHome: true },
   { slug: 'bags', name: 'Bags', imageUrl: 'https://images.unsplash.com/photo-1553062407-98eeb64c6a62?w=600&h=600&fit=crop&q=80', showOnHome: true },
-  { slug: 'home-decor', name: 'Home Decor', imageUrl: 'https://images.unsplash.com/photo-1513519245088-0e12902e5a38?w=600&h=600&fit=crop&q=80', showOnHome: true },
+
   { slug: 'kitchen', name: 'Kitchen', imageUrl: 'https://images.unsplash.com/photo-1556909114-f6e7ad7d3136?w=600&h=600&fit=crop&q=80', showOnHome: true },
   { slug: 'bed-bath', name: 'Bed & Bath', imageUrl: 'https://images.unsplash.com/photo-1505693416388-ac5ce068fe85?w=600&h=600&fit=crop&q=80', showOnHome: true },
   { slug: 'curtains', name: 'Curtains', imageUrl: 'https://images.unsplash.com/photo-1513694203232-719a280e022f?w=600&h=600&fit=crop&q=80', showOnHome: false },
@@ -66,6 +66,8 @@ export async function listCategories(opts: { homeOnly?: boolean; parentId?: stri
       .order('name', { ascending: true })) as any;
 
     if (opts.homeOnly) query = query.eq('show_on_home', true);
+    // We no longer carry home decor.
+    query = query.neq('slug', 'home-decor');
     if (opts.parentId === null) query = query.is('parent_id', null);
     else if (opts.parentId) query = query.eq('parent_id', opts.parentId);
 

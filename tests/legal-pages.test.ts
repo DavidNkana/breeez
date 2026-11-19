@@ -50,8 +50,8 @@ test('every policy page carries the correct Evasale contact details', async () =
 
   // The shared constants hold the actual values.
   assert.match(pages.brand, /support@evasale\.co\.za/);
-  assert.match(pages.brand, /Bridge Office Park, 3rd/);
-  assert.match(pages.brand, /Fehrsen St, Brooklyn, Pretoria, 0181/);
+  assert.match(pages.brand, /Regus Centurion Mall, Lower Ground, Office LG134/);
+  assert.match(pages.brand, /Heuwel Avenue, Centurion Mall, Centurion, 0157/);
   assert.match(pages.brand, /\+27 74 777 8886/);
 
   // Every policy page renders them from that shared source.
@@ -89,6 +89,26 @@ test('shipping names only the courier we actually use', async () => {
   assert.match(pages.terms, /shippingFacts\.carrier/);
   assert.doesNotMatch(pages.shipping, /pargo|dawn wing/i, 'shipping policy must not list retired couriers');
   assert.doesNotMatch(pages.terms, /pargo|dawn wing/i, 'terms must not list retired couriers');
+});
+
+test('home decor is gone and the return window is four days', async () => {
+  const queries = await readFile(resolve('lib/catalog/queries.ts'), 'utf8');
+  // The static fallback must no longer offer it, and the live category list
+  // must filter it out.
+  assert.doesNotMatch(queries, /slug: 'home-decor'/);
+  assert.doesNotMatch(queries, /name: 'Home Decor'/);
+  assert.match(queries, /neq\('slug', 'home-decor'\)/);
+
+  const home = await readFile(resolve('app/page.tsx'), 'utf8');
+  // The promo poster is about fashion now, not home decor.
+  assert.doesNotMatch(home, /SA homes/);
+  assert.doesNotMatch(home, /home-decor/);
+  assert.match(home, /Curated for South Africa/);
+  // The app-only free shipping offer is gone.
+  assert.doesNotMatch(home, /Free shipping on orders over/);
+
+  const policy = await readFile(resolve('lib/returns/policy.ts'), 'utf8');
+  assert.match(policy, /RETURN_WINDOW_DAYS = 4/);
 });
 
 test('the returns window matches the enforced policy', async () => {

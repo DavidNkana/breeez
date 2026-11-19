@@ -16,7 +16,6 @@ export const brand = {
   tagline: 'Shop Smart, Save Big — Every Day.',
   shortDescription:
     'South African multi-category marketplace. Everyday essentials at unbeatable prices — delivered nationwide.',
-  freeShippingThresholdCents: 65000,
 
   // Colors — Evasale visual identity.
   colors: {
@@ -53,9 +52,9 @@ export const brand = {
   // Customer contact details. Keep display and navigable values together.
   contact: {
     address: {
-      line1: 'Bridge Office Park, 3rd',
-      line2: 'Fehrsen St, Brooklyn, Pretoria, 0181',
-      full: 'Bridge Office Park, 3rd, Fehrsen St, Brooklyn, Pretoria, 0181',
+      line1: 'Regus Centurion Mall, Lower Ground, Office LG134',
+      line2: 'Heuwel Avenue, Centurion Mall, Centurion, 0157',
+      full: 'Regus Centurion Mall, Lower Ground, Office LG134, Heuwel Avenue, Centurion Mall, Centurion, 0157',
       country: 'South Africa',
     },
     phone: '+27 74 777 8886',

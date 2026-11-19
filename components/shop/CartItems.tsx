@@ -8,16 +8,6 @@ import { brand } from '@/lib/brand';
 import { QuantityStepper } from './QuantityStepper';
 import { storefrontImageProps } from '@/lib/images/props';
 
-export function ShippingProgress({ subtotal }: { subtotal: number }) {
-  const threshold = brand.freeShippingThresholdCents;
-  const remaining = Math.max(0, threshold - subtotal);
-  const progress = Math.min(100, (subtotal / threshold) * 100);
-  return <div className="rounded-md bg-brand-50 p-3 text-xs text-brand-700 dark:bg-brand-800 dark:text-brand-200">
-    <p>{remaining > 0 ? `You’re ${formatRand(remaining)} away from free shipping` : 'You’ve unlocked free shipping!'}</p>
-    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-brand-200"><div className="h-full rounded-full bg-accent-500 transition-all" style={{ width: `${progress}%` }} /></div>
-  </div>;
-}
-
 export function CartItems({ drawer = false, onNavigate }: { drawer?: boolean; onNavigate?: () => void }) {
   const items = useCart((s) => s.items);
   const setQuantity = useCart((s) => s.setQuantity);

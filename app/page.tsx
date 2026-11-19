@@ -27,13 +27,13 @@ export default async function HomePage() {
 
         {/* Promo banner 1 — full-bleed image, between Categories and Today's picks */}
         <PromoBanner
-          imageUrl="https://images.unsplash.com/photo-1616486338812-3dadae4b4ace?auto=format&fit=crop&w=2000&q=70"
-          alt="A warm, naturally lit modern South African living room"
-          eyebrow="Curated for SA homes"
-          headline="Designed for how South Africans actually live"
-          subheadline="Home essentials that look right, last long, and arrive when you need them — nationwide."
-          ctaHref="/c/home-decor"
-          ctaLabel="Shop home"
+          imageUrl="https://images.unsplash.com/photo-1490481651871-ab68de25d43d?auto=format&fit=crop&w=2000&q=70"
+          alt="A fashion rack of everyday clothing in a bright studio"
+          eyebrow="Curated for South Africa"
+          headline="Style that suits how South Africans actually dress"
+          subheadline="Everyday fashion, shoes and bags that look right, last long, and arrive when you need them — nationwide."
+          ctaHref="/c/women"
+          ctaLabel="Shop fashion"
         />
 
         {/* Today's picks — newest products (or today's if any added today) */}
@@ -86,7 +86,6 @@ export default async function HomePage() {
           ctaLabel="Shop women"
         />
 
-        <div className="mx-auto mt-4 max-w-6xl px-4"><div className="rounded-lg bg-accent-500 px-4 py-3 text-center text-sm font-semibold text-white">App-only: Free shipping on orders over R650</div></div>
         <section className="mt-8 border-t border-brand-200 bg-brand-50 dark:border-brand-800 dark:bg-brand-900">
           <div className="mx-auto grid max-w-6xl grid-cols-1 gap-6 px-4 py-8 md:grid-cols-3 md:gap-8 md:py-10">
             <div className="flex items-start gap-3">
@@ -107,7 +106,7 @@ export default async function HomePage() {
                 <div className="flex-shrink-0 h-10 w-10 rounded-full bg-white dark:bg-brand-800 flex items-center justify-center text-brand-900 dark:text-brand-100"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></svg></div>
               <div>
                  <p className="font-medium text-brand-900 dark:text-white">Secure payments</p>
-                  <p className="text-sm text-brand-600 dark:text-brand-300">Secure checkout with PayFast and PayJustNow where configured.</p>
+                  <p className="text-sm text-brand-600 dark:text-brand-300">Secure checkout with PayFast, Payflex and PayJustNow where configured.</p>
               </div>
             </div>
           </div>

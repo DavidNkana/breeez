@@ -1,4 +1,4 @@
-export const RETURN_WINDOW_DAYS = 7;
+export const RETURN_WINDOW_DAYS = 4;
 
 const RETURN_WINDOW_MS = RETURN_WINDOW_DAYS * 24 * 60 * 60 * 1000;
 

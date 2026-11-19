@@ -61,7 +61,6 @@ function getPopularCategories() {
   return [
     { id: 'women', slug: 'women', name: 'Women' },
     { id: 'kitchen', slug: 'kitchen', name: 'Kitchen' },
-    { id: 'home-decor', slug: 'home-decor', name: 'Home Decor' },
     { id: 'bed-bath', slug: 'bed-bath', name: 'Bed & Bath' },
     { id: 'shoes', slug: 'shoes', name: 'Shoes' },
     { id: 'bags', slug: 'bags', name: 'Bags' },
