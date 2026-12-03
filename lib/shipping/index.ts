@@ -1,14 +1,11 @@
 /**
- * Evasale shipping adapters.
+ * Evasale shipping.
  *
- * The Courier Guy is the only active customer-facing courier.
- *
- * In v1 with MOCK_SHIPPING=true (default), the quote function returns the
- * spec'd flat rates. Real courier API integration is a Phase 2 task that
- * requires Chris to have business accounts + API keys.
+ * The Courier Guy is the only customer-facing courier. Real rates come from
+ * The Courier Guy's own API (lib/courier/courier-guy.ts) through
+ * /api/shipping/quote; the flat rate below is the fallback used when the
+ * courier is not configured or unreachable, so a sale is never blocked.
  */
-
-const MOCK = process.env.MOCK_SHIPPING !== 'false';
 
 export type ShippingMethod = 'tcg_door';
 
@@ -60,17 +57,3 @@ export type ShippingAddress = {
   postal_code: string;
 };
 
-/**
- * Mock parcel tracking number generator.
- * Real version would call the courier API and store the returned waybill.
- */
-export async function bookShipment(method: ShippingMethod, orderNumber: string, address: ShippingAddress): Promise<{ trackingNumber: string; courier: string }> {
-  if (MOCK) {
-    const trackingNumber = `TCG${Date.now()}${Math.floor(Math.random() * 1000)}`;
-    return { trackingNumber, courier: 'The Courier Guy' };
-  }
-
-  // Real courier API calls would go here
-  // For now, return a placeholder
-  throw new Error(`Real ${method} booking not yet implemented. Set MOCK_SHIPPING=true or add real API integration.`);
-}

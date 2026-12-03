@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -9,6 +9,7 @@ import { useCart } from '@/lib/cart/store';
 import { useToast } from '@/components/ui/Toast';
 import { formatRand } from '@/lib/format';
 import { getAllShippingOptions, calculateShippingCents, type ShippingMethod } from '@/lib/shipping';
+import type { ShippingQuote } from '@/lib/shipping';
 import { isMockMode as paymentsMock } from '@/lib/payments';
 import type { User } from '@supabase/supabase-js';
 import { PaymentMethodsStrip } from './PaymentMethodsStrip';
@@ -68,7 +69,40 @@ export function CheckoutForm({ user, savedAddresses, mockPaymentsEnabled, payJus
   const onsite = usePayfastOnsite();
 
   const shippingOptions = getAllShippingOptions(postalCode);
-  const shippingCents = items.length > 0 ? calculateShippingCents(shippingMethod, subtotal) : 0;
+
+  // The live courier quote. Until the address is complete we use the flat
+  // rate, and if the courier is unreachable the quote falls back to it too.
+  const [liveQuote, setLiveQuote] = useState<ShippingQuote | null>(null);
+  const [quoting, setQuoting] = useState(false);
+
+  useEffect(() => {
+    if (!line1 || !city || !postalCode || items.length === 0) {
+      setLiveQuote(null);
+      return;
+    }
+    let cancelled = false;
+    setQuoting(true);
+    fetch('/api/shipping/quote', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ line1, line2, city, province, postal_code: postalCode, itemCount: items.length }),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!cancelled && data && typeof data.costCents === 'number') setLiveQuote(data);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setQuoting(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [line1, line2, city, province, postalCode, items.length]);
+
+  const shippingCents = items.length > 0
+    ? (liveQuote?.costCents ?? calculateShippingCents(shippingMethod, subtotal))
+    : 0;
   const tipCents = Math.round((subtotal * tipPercent) / 100);
   const couponDiscountCents = coupon?.discountCents ?? 0;
   // E bucks: 10+ completed orders earns R50 off this order.
@@ -378,6 +412,9 @@ export function CheckoutForm({ user, savedAddresses, mockPaymentsEnabled, payJus
                 Continue to delivery service
               </Button>
             </div>
+            {quoting && (
+              <p className="text-xs text-brand-500">Getting the live courier rate for your address…</p>
+            )}
           </div>
         )}
 

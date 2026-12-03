@@ -16,7 +16,7 @@ import {
   driverTipCents,
   ebucksFromSpend,
 } from '../lib/loyalty/ebucks-core';
-import { buildCourierAddressLines, buildCourierAddressSummary } from '../lib/courier/courier-guy';
+import { collectionAddress, isCourierConfigured } from '../lib/courier/courier-guy';
 
 test('the customer chooses the kind of place so the courier finds the door', () => {
   const values = BUILDING_TYPES.map((b) => b.value);
@@ -41,14 +41,12 @@ test('the courier address puts the place, unit and street in the right order', (
     'Raslouw Gardens Estate, Flat 4, Block B, 48 Erlanger Street, Pretoria 0181',
   );
 
-  const lines = buildCourierAddressLines({
-    buildingName: 'Raslouw Gardens Estate',
-    line2: 'Flat 4, Block B',
-    line1: '48 Erlanger Street',
-    city: 'Pretoria',
-  });
-  assert.deepEqual(lines, ['Raslouw Gardens Estate', 'Flat 4, Block B', '48 Erlanger Street', 'Pretoria']);
-  assert.ok(buildCourierAddressSummary({ line1: '1 Main St', city: 'Pretoria' }).includes('1 Main St'));
+  // The courier collection address is our Regus Centurion Mall branch.
+  const collection = collectionAddress();
+  assert.equal(collection.code, '0157');
+  assert.equal(collection.city, 'Centurion');
+  assert.equal(collection.country, 'South Africa');
+  assert.equal(typeof isCourierConfigured(), 'boolean');
 });
 
 test('the driver tip is a percentage of the subtotal, capped at 50%', () => {

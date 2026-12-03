@@ -3,6 +3,13 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { sendOrderShipped, sendOrderProcessing, sendOrderDelivered } from '@/lib/email/resend';
 import { signOrderAccess } from '@/lib/orders/access';
 import { getPayFastAppOrigin } from '@/lib/payments/payfast';
+import {
+  createCourierShipment,
+  isCourierConfigured,
+  type CourierAddress,
+} from '@/lib/courier/courier-guy';
+import { geocodeAddress } from '@/lib/courier/geocode';
+import { estimateParcel } from '@/lib/courier/parcel';
 
 /**
  * PATCH /api/admin/orders/[orderId]/status
@@ -74,6 +81,77 @@ export async function PATCH(
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
+  // Dispatching to the courier. The shipment is created BEFORE the status is
+  // set, so we never tell the customer "on its way" for a parcel that was not
+  // booked.
+  let courierWaybill: string | null = null;
+  let courierError: string | null = null;
+  if (status === 'shipped' && isCourierConfigured() && !tracking_number) {
+    const { data: forDispatch } = (await (admin as any)
+      .from('orders')
+      .select('id, order_number, email, shipping_address, shipping_tracking')
+      .eq('id', orderId)
+      .maybeSingle()) as any;
+
+    if (forDispatch && !forDispatch.shipping_tracking) {
+      const address = (forDispatch.shipping_address ?? {}) as any;
+      const point = await geocodeAddress({
+        line1: address.line1,
+        line2: address.line2,
+        city: address.city,
+        province: address.province,
+        postalCode: address.postal_code,
+      });
+
+      const deliveryAddress: CourierAddress = {
+        lat: address.lat ?? point?.lat ?? null,
+        lng: address.lng ?? point?.lng ?? null,
+        street_address: address.line1 ?? '',
+        local_area: address.building_name ?? address.city ?? '',
+        suburb: address.city ?? '',
+        city: address.city ?? '',
+        code: address.postal_code ?? '',
+        country: 'South Africa',
+        entered_address: [address.building_name, address.line1, address.line2, address.city, address.postal_code]
+          .filter(Boolean)
+          .join(', '),
+        type: 'residential',
+      };
+
+      const { data: items } = (await (admin as any)
+        .from('order_items')
+        .select('id')
+        .eq('order_id', orderId)) as any;
+
+      const shipment = await createCourierShipment({
+        deliveryAddress,
+        parcel: estimateParcel((items ?? []).length),
+        orderNumber: forDispatch.order_number,
+        recipientName: address.name ?? 'Evasale customer',
+        recipientPhone: address.phone ?? '',
+        recipientEmail: forDispatch.email,
+        buildingType: address.building_type,
+        buildingName: address.building_name,
+        deliveryInstructions: forDispatch.delivery_instructions,
+      });
+
+      if (shipment.ok && (shipment.waybill || shipment.shipmentId)) {
+        courierWaybill = shipment.waybill ?? shipment.shipmentId ?? null;
+        update.shipping_tracking = courierWaybill;
+      } else {
+        courierError = shipment.error ?? 'The courier did not return a waybill';
+        // Do not tell the customer it is on its way when the parcel was
+        // never booked. The order stays as it is so it can be retried.
+        return NextResponse.json(
+          { error: `The courier could not be booked: ${courierError}` },
+          { status: 502 },
+        );
+      }
+    } else if (forDispatch?.shipping_tracking) {
+      courierWaybill = forDispatch.shipping_tracking;
+    }
+  }
+
   // Customer notifications. The customer gets told at every step so they can
   // follow their order without chasing us.
   if (order?.email) {
@@ -85,7 +163,7 @@ export async function PATCH(
       sendOrderShipped({
         to: order.email,
         orderNumber: order.order_number,
-        tracking: tracking_number || undefined,
+        tracking: courierWaybill ?? tracking_number ?? undefined,
       }).catch(() => {});
     }
     if (status === 'delivered') {
@@ -93,5 +171,5 @@ export async function PATCH(
     }
   }
 
-  return NextResponse.json({ order });
+  return NextResponse.json({ order, courierWaybill, courierError });
 }
