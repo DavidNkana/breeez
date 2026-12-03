@@ -1,5 +1,10 @@
 import { NextResponse } from 'next/server';
-import { getCourierRates, isCourierConfigured, type CourierAddress } from '@/lib/courier/courier-guy';
+import {
+  deliveryAddressFrom,
+  getCourierRates,
+  isCourierConfigured,
+  type CourierAddress,
+} from '@/lib/courier/courier-guy';
 import { geocodeAddress } from '@/lib/courier/geocode';
 import { estimateParcel } from '@/lib/courier/parcel';
 import { getAllShippingOptions, type ShippingMethod } from '@/lib/shipping';
@@ -40,21 +45,18 @@ export async function POST(req: Request) {
 
   const point = await geocodeAddress({ line1, line2: body?.line2, city, province, postalCode });
 
-  const deliveryAddress: CourierAddress = {
+  const deliveryAddress: CourierAddress = deliveryAddressFrom({
+    line1,
+    line2: body?.line2,
+    city,
+    province,
+    postalCode,
     lat: point?.lat ?? null,
     lng: point?.lng ?? null,
-    street_address: line1,
-    local_area: city,
-    suburb: city,
-    city,
-    code: postalCode,
-    country: 'South Africa',
-    entered_address: [line1, body?.line2, city, province, postalCode].filter(Boolean).join(', '),
-    type: 'residential',
-  };
+  });
 
-  const parcel = estimateParcel(itemCount);
-  const result = await getCourierRates(deliveryAddress, parcel);
+  const parcels = estimateParcel(itemCount);
+  const result = await getCourierRates(deliveryAddress, parcels);
 
   if (!result.ok || result.rates.length === 0) {
     return NextResponse.json({
@@ -70,12 +72,13 @@ export async function POST(req: Request) {
 
   return NextResponse.json({
     method: 'tcg_door' as ShippingMethod,
-    label: `${cheapest.serviceLevel.name} (The Courier Guy)`,
-    description: cheapest.serviceLevel.description || 'Door delivery to your address',
+    label: `${cheapest.serviceLevelName} (The Courier Guy)`,
+    description: cheapest.serviceLevelDescription || 'Door delivery to your address',
     costCents: cheapest.rateCents,
-    estimatedDays: cheapest.serviceLevel.description || '2-5 working days',
-    chargedWeightKg: cheapest.chargedWeight,
-    serviceCode: cheapest.serviceLevel.code,
+    estimatedDays: cheapest.serviceLevelDescription || '2-5 working days',
+    chargedWeightKg: cheapest.chargedWeightKg,
+    serviceCode: cheapest.serviceLevelCode,
+    serviceLevelId: cheapest.serviceLevelId,
     live: true,
   });
 }

@@ -41,11 +41,14 @@ test('the courier address puts the place, unit and street in the right order', (
     'Raslouw Gardens Estate, Flat 4, Block B, 48 Erlanger Street, Pretoria 0181',
   );
 
-  // The courier collection address is our Regus Centurion Mall branch.
+  // The courier collection address is our Regus Centurion Mall branch, in the
+  // shape the courier expects (zone "Gauteng", country "ZA").
   const collection = collectionAddress();
   assert.equal(collection.code, '0157');
   assert.equal(collection.city, 'Centurion');
-  assert.equal(collection.country, 'South Africa');
+  assert.equal(collection.country, 'ZA');
+  assert.equal(collection.zone, 'Gauteng');
+  assert.equal(collection.type, 'business');
   assert.equal(typeof isCourierConfigured(), 'boolean');
 });
 

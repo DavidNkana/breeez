@@ -5,8 +5,9 @@ import { signOrderAccess } from '@/lib/orders/access';
 import { getPayFastAppOrigin } from '@/lib/payments/payfast';
 import {
   createCourierShipment,
+  deliveryAddressFrom,
+  getCourierRates,
   isCourierConfigured,
-  type CourierAddress,
 } from '@/lib/courier/courier-guy';
 import { geocodeAddress } from '@/lib/courier/geocode';
 import { estimateParcel } from '@/lib/courier/parcel';
@@ -103,40 +104,50 @@ export async function PATCH(
         postalCode: address.postal_code,
       });
 
-      const deliveryAddress: CourierAddress = {
+      const deliveryAddress = deliveryAddressFrom({
+        line1: address.line1,
+        line2: address.line2,
+        city: address.city,
+        province: address.province,
+        postalCode: address.postal_code,
         lat: address.lat ?? point?.lat ?? null,
         lng: address.lng ?? point?.lng ?? null,
-        street_address: address.line1 ?? '',
-        local_area: address.building_name ?? address.city ?? '',
-        suburb: address.city ?? '',
-        city: address.city ?? '',
-        code: address.postal_code ?? '',
-        country: 'South Africa',
-        entered_address: [address.building_name, address.line1, address.line2, address.city, address.postal_code]
-          .filter(Boolean)
-          .join(', '),
-        type: 'residential',
-      };
+      });
 
       const { data: items } = (await (admin as any)
         .from('order_items')
         .select('id')
         .eq('order_id', orderId)) as any;
 
+      const parcels = estimateParcel((items ?? []).length);
+
+      // A quote expires after five minutes, so we quote again immediately
+      // before booking and use that service level — booking with a stale
+      // service_level_id is rejected by the courier.
+      const quote = await getCourierRates(deliveryAddress, parcels);
+      if (!quote.ok || quote.rates.length === 0) {
+        courierError = quote.error ?? 'The courier did not return a rate';
+        return NextResponse.json(
+          { error: `The courier could not be booked: ${courierError}` },
+          { status: 502 },
+        );
+      }
+      const cheapest = [...quote.rates].sort((a, b) => a.rateCents - b.rateCents)[0];
+
       const shipment = await createCourierShipment({
-        deliveryAddress,
-        parcel: estimateParcel((items ?? []).length),
+        delivery: deliveryAddress,
+        parcels,
+        serviceLevelId: cheapest.serviceLevelId,
         orderNumber: forDispatch.order_number,
         recipientName: address.name ?? 'Evasale customer',
         recipientPhone: address.phone ?? '',
         recipientEmail: forDispatch.email,
-        buildingType: address.building_type,
         buildingName: address.building_name,
         deliveryInstructions: forDispatch.delivery_instructions,
       });
 
-      if (shipment.ok && (shipment.waybill || shipment.shipmentId)) {
-        courierWaybill = shipment.waybill ?? shipment.shipmentId ?? null;
+      if (shipment.ok && (shipment.trackingReference || shipment.shipmentId)) {
+        courierWaybill = shipment.trackingReference ?? shipment.shipmentId ?? null;
         update.shipping_tracking = courierWaybill;
       } else {
         courierError = shipment.error ?? 'The courier did not return a waybill';

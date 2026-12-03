@@ -9,11 +9,15 @@ import { isCourierConfigured } from '../lib/courier/courier-guy';
 test('the parcel estimate grows with the order and stays within courier limits', () => {
   const one = estimateParcel(1);
   const three = estimateParcel(3);
-  assert.ok(three.weight >= one.weight, 'more items must not weigh less');
-  assert.ok(one.weight > 0, 'a parcel must have a positive weight');
-  assert.ok(one.length > 0 && one.width > 0 && one.height > 0, 'a parcel needs dimensions');
+  // The courier wants an array of parcels with submitted_* fields.
+  assert.equal(one.length, 1, 'a parcel must be an array');
+  const first = one[0];
+  const firstThree = three[0];
+  assert.ok(firstThree.submitted_weight_kg >= first.submitted_weight_kg, 'more items must not weigh less');
+  assert.ok(first.submitted_weight_kg > 0, 'a parcel must have a positive weight');
+  assert.ok(first.submitted_length_cm > 0 && first.submitted_width_cm > 0 && first.submitted_height_cm > 0);
   // Absurd orders are capped rather than quoted at 500kg.
-  assert.ok(estimateParcel(1000).weight <= 30);
+  assert.ok(estimateParcel(1000)[0].submitted_weight_kg <= 30);
 });
 
 test('the live quote endpoint asks the courier and falls back safely', async () => {
@@ -38,13 +42,18 @@ test('dispatch books a real shipment and never marks an unbooked parcel as shipp
 
 test('the courier client talks to the documented endpoints', async () => {
   const client = await readFile(resolve('lib/courier/courier-guy.ts'), 'utf8');
-  assert.match(client, /api-tcg\.co\.za/);
-  assert.match(client, /'rates'/);
-  assert.match(client, /'shipments'/);
-  assert.match(client, /tracking\/shipments/);
-  assert.match(client, /generate\/waybill/);
-  // The API key goes in the query parameter, as their documentation shows.
-  assert.match(client, /params\.api_key = key/);
+  assert.match(client, /'\/v3\/rates'/);
+  assert.match(client, /'\/v3\/shipments'/);
+  assert.match(client, /\/v3\/tracking\/shipments/);
+  assert.match(client, /\/v3\/shipments\/.*label/);
+  // Production and sandbox hosts.
+  assert.match(client, /api\.portal\.thecourierguy\.co\.za/);
+  assert.match(client, /api\.shiplogic\.com/);
+  // The key is a bearer token, not the deprecated api_key query parameter.
+  assert.match(client, /Authorization: `Bearer \$\{key\}`/);
+  // Parcels are an array of submitted_* fields.
+  assert.match(client, /parcels,/);
+  assert.match(client, /submitted_weight_kg/);
 });
 
 test('the courier is off until the API key is set', () => {

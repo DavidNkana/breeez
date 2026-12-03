@@ -3,67 +3,70 @@ import { brand } from '@/lib/brand';
 /**
  * The Courier Guy API client.
  *
- * Endpoints and payload shapes below come from The Courier Guy's own API
- * documentation (https://api-tcg.co.za/):
+ * The Courier Guy's API is Ship Logic. The contract below comes from their
+ * own API documentation (https://www.shiplogic.com/tcg/api-docs):
  *
- *   POST /rates                        shipping rates for an address pair
- *   POST /shipments                   create a shipment
- *   GET  /shipments/{id}              shipment detail
- *   PUT  /shipments/{id}              cancel a shipment
- *   GET  /tracking/shipments/{id}     tracking events for a shipment
- *   GET  /generate/waybill/{id}       waybill PDF (takes api_key as a query param)
+ *   Production host  https://api.portal.thecourierguy.co.za
+ *   Sandbox host     https://api.shiplogic.com
+ *   Auth             Authorization: Bearer <API key>
+ *   Errors as JSON   prefix the path with /v3  (e.g. /v3/shipments)
  *
- * The API is addressed as `https://api-tcg.co.za`. Authentication is by API
- * key; the documentation shows it passed as an `api_key` parameter, so we send
- * it as a query parameter and as an `X-Api-Key` header for good measure.
+ *   POST /v3/rates                  quote a delivery
+ *   POST /v3/shipments              book a shipment
+ *   GET  /v3/shipments/{id}/label  waybill PDF link (expires after 24h)
+ *   GET  /v3/tracking/shipments     tracking events for a tracking_reference
+ *   POST /v3/shipments/cancel       cancel a shipment
  *
- * Nothing here is guessed: if the account rejects our requests we surface
- * their response verbatim so it can be corrected.
+ * Two things catch everyone out:
+ *   - the parcels are an ARRAY of `submitted_*` fields, not a single parcel
+ *   - you send zone "Gauteng" and country "ZA", but responses come back with
+ *     "GP" and "South Africa"
  */
 
-const BASE = process.env.COURIER_GUY_API_URL || 'https://api-tcg.co.za';
+const PRODUCTION_HOST = 'https://api.portal.thecourierguy.co.za';
+const SANDBOX_HOST = 'https://api.shiplogic.com';
 
 export type CourierAddress = {
-  lat?: number | null;
-  lng?: number | null;
+  type: 'residential' | 'business' | 'counter' | 'locker';
+  company?: string;
   street_address: string;
   local_area?: string;
-  suburb?: string;
   city: string;
-  code: string;
-  zone?: string;
+  /** Province name, e.g. "Gauteng". Responses come back as "GP". */
+  zone: string;
+  /** "ZA" on the way in, "South Africa" on the way back. */
   country: string;
-  entered_address?: string;
-  type?: 'residential' | 'business';
-  company?: string;
+  /** Postal code. Required — a shipment cannot be created without it. */
+  code: string;
+  lat?: number | null;
+  lng?: number | null;
 };
 
 export type CourierParcel = {
-  /** Weight in kg. */
-  weight: number;
-  /** Length in cm. */
-  length: number;
-  /** Width in cm. */
-  width: number;
-  /** Height in cm. */
-  height: number;
+  submitted_length_cm: number;
+  submitted_width_cm: number;
+  submitted_height_cm: number;
+  submitted_weight_kg: number;
 };
 
 export type CourierRate = {
-  serviceLevel: { id: number; code: string; name: string; description: string };
+  serviceLevelId: number;
+  serviceLevelCode: string;
+  serviceLevelName: string;
+  serviceLevelDescription: string;
   rateCents: number;
-  chargedWeight: number;
+  chargedWeightKg: number;
+  collectionCutOff?: string;
   deliveryFrom?: string;
   deliveryTo?: string;
-  collectionCutOff?: string;
 };
 
 export type CourierShipmentResult = {
   ok: boolean;
-  /** The shipment id used to fetch the waybill and track. */
+  /** The shipment `id` — used for the waybill label. */
   shipmentId?: string;
-  /** The customer-facing waybill / tracking number. */
-  waybill?: string;
+  /** The customer-facing tracking reference. */
+  trackingReference?: string;
   error?: string;
   raw?: unknown;
 };
@@ -72,28 +75,39 @@ export function isCourierConfigured(): boolean {
   return Boolean(process.env.COURIER_GUY_API_KEY);
 }
 
-function authParams(): Record<string, string> {
-  const params: Record<string, string> = {};
-  const key = process.env.COURIER_GUY_API_KEY;
-  if (key) params.api_key = key;
-  return params;
+export function isCourierSandbox(): boolean {
+  return process.env.COURIER_GUY_SANDBOX === 'true';
 }
 
-function authHeaders(): Record<string, string> {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  const key = process.env.COURIER_GUY_API_KEY;
-  if (key) headers['X-Api-Key'] = key;
-  return headers;
+/** The API host, overridable for a custom or private deployment. */
+export function courierBaseUrl(): string {
+  const override = process.env.COURIER_GUY_API_URL;
+  if (override) return override.replace(/\/+$/, '');
+  return isCourierSandbox() ? SANDBOX_HOST : PRODUCTION_HOST;
 }
 
-async function tcgFetch<T>(path: string, init: RequestInit = {}): Promise<{ ok: boolean; status: number; data: T | null; error?: string }> {
-  const url = new URL(path.replace(/^\//, ''), `${BASE.replace(/\/+$/, '')}/`);
-  for (const [key, value] of Object.entries(authParams())) url.searchParams.set(key, value);
+/**
+ * Accounts that are set up per merchant can also need the account id.
+ * It is optional: only sent when configured.
+ */
+function accountFields(): Record<string, string> {
+  const accountId = process.env.COURIER_GUY_ACCOUNT_ID;
+  return accountId ? { account_id: accountId } : {};
+}
+
+async function courierFetch<T>(path: string, init: RequestInit = {}): Promise<{ ok: boolean; status: number; data: T | null; error?: string }> {
+  const key = process.env.COURIER_GUY_API_KEY;
+  const url = `${courierBaseUrl()}${path.startsWith('/') ? path : `/${path}`}`;
 
   try {
-    const res = await fetch(url.toString(), {
+    const res = await fetch(url, {
       ...init,
-      headers: { ...authHeaders(), ...(init.headers as Record<string, string> | undefined) },
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        ...(key ? { Authorization: `Bearer ${key}` } : {}),
+        ...(init.headers as Record<string, string> | undefined),
+      },
       signal: AbortSignal.timeout(15000),
     });
     const text = await res.text();
@@ -104,7 +118,7 @@ async function tcgFetch<T>(path: string, init: RequestInit = {}): Promise<{ ok: 
       data = null;
     }
     if (!res.ok) {
-      return { ok: false, status: res.status, data, error: text.slice(0, 300) };
+      return { ok: false, status: res.status, data, error: text.slice(0, 400) };
     }
     return { ok: true, status: res.status, data };
   } catch (error) {
@@ -117,40 +131,57 @@ async function tcgFetch<T>(path: string, init: RequestInit = {}): Promise<{ ok: 
   }
 }
 
-/**
- * The address we ship from: our Regus Centurion Mall branch.
- *
- * The coordinates come from the environment so they can be corrected without
- * a deploy if the branch moves.
- */
+/** Where we ship from: our Regus Centurion Mall branch. */
 export function collectionAddress(): CourierAddress {
   return {
-    lat: Number(process.env.COURIER_GUY_COLLECTION_LAT ?? -25.8603),
-    lng: Number(process.env.COURIER_GUY_COLLECTION_LNG ?? 28.1992),
-    street_address: process.env.COURIER_GUY_COLLECTION_STREET ?? 'Heuwel Avenue, Centurion Mall',
-    local_area: process.env.COURIER_GUY_COLLECTION_AREA ?? 'Centurion Mall',
-    suburb: 'Centurion',
-    city: 'Centurion',
-    code: process.env.COURIER_GUY_COLLECTION_CODE ?? '0157',
-    zone: 'GP',
-    country: 'South Africa',
-    entered_address: 'Heuwel Ave, Centurion Mall, Centurion, 0157',
     type: 'business',
     company: brand.name,
+    street_address: process.env.COURIER_GUY_COLLECTION_STREET ?? 'Heuwel Avenue, Centurion Mall',
+    local_area: process.env.COURIER_GUY_COLLECTION_AREA ?? 'Centurion Mall',
+    city: process.env.COURIER_GUY_COLLECTION_CITY ?? 'Centurion',
+    zone: process.env.COURIER_GUY_COLLECTION_ZONE ?? 'Gauteng',
+    country: 'ZA',
+    code: process.env.COURIER_GUY_COLLECTION_CODE ?? '0157',
+    lat: Number(process.env.COURIER_GUY_COLLECTION_LAT ?? -25.8603),
+    lng: Number(process.env.COURIER_GUY_COLLECTION_LNG ?? 28.1992),
   };
 }
 
-/** Ask The Courier Guy what a delivery to this address costs. */
+/** The address a customer entered, in the courier's shape. */
+export function deliveryAddressFrom(input: {
+  line1?: string | null;
+  line2?: string | null;
+  city?: string | null;
+  province?: string | null;
+  postalCode?: string | null;
+  lat?: number | null;
+  lng?: number | null;
+}): CourierAddress {
+  return {
+    type: 'residential',
+    street_address: [input.line1, input.line2].filter(Boolean).join(', '),
+    local_area: input.city ?? '',
+    city: input.city ?? '',
+    zone: input.province ?? 'Gauteng',
+    country: 'ZA',
+    code: input.postalCode ?? '',
+    lat: input.lat ?? null,
+    lng: input.lng ?? null,
+  };
+}
+
+/** Quote a delivery. */
 export async function getCourierRates(
-  deliveryAddress: CourierAddress,
-  parcel: CourierParcel,
+  delivery: CourierAddress,
+  parcels: CourierParcel[],
 ): Promise<{ ok: boolean; rates: CourierRate[]; error?: string }> {
-  const res = await tcgFetch<any>('rates', {
+  const res = await courierFetch<any>('/v3/rates', {
     method: 'POST',
     body: JSON.stringify({
+      ...accountFields(),
       collection_address: collectionAddress(),
-      delivery_address: deliveryAddress,
-      parcel: parcel,
+      delivery_address: delivery,
+      parcels,
     }),
   });
 
@@ -161,50 +192,50 @@ export async function getCourierRates(
   const raw = Array.isArray(res.data) ? res.data : (res.data as any)?.rates ?? [];
   const rates: CourierRate[] = (raw as any[])
     .map((r: any) => ({
-      serviceLevel: {
-        id: r?.service_level?.id ?? 0,
-        code: r?.service_level?.code ?? '',
-        name: r?.service_level?.name ?? 'Door delivery',
-        description: r?.service_level?.description ?? '',
-      },
+      serviceLevelId: Number(r?.service_level?.id ?? 0),
+      serviceLevelCode: r?.service_level?.code ?? '',
+      serviceLevelName: r?.service_level?.name ?? 'Door delivery',
+      serviceLevelDescription: r?.service_level?.description ?? '',
       rateCents: Math.round(Number(r?.rate ?? 0) * 100),
-      chargedWeight: Number(r?.charged_weight ?? 0),
+      chargedWeightKg: Number(r?.charged_weight ?? 0),
+      collectionCutOff: r?.service_level?.collection_cut_off_time,
       deliveryFrom: r?.service_level?.delivery_date_from,
       deliveryTo: r?.service_level?.delivery_date_to,
-      collectionCutOff: r?.service_level?.collection_cut_off_time,
     }))
-    .filter((r) => r.rateCents > 0);
+    .filter((r) => r.rateCents > 0 && r.serviceLevelId > 0);
 
   return { ok: true, rates };
 }
 
-/** Create a shipment with The Courier Guy. */
+/** Book a shipment. The service level must come from a fresh quote. */
 export async function createCourierShipment(params: {
-  deliveryAddress: CourierAddress;
-  parcel: CourierParcel;
+  delivery: CourierAddress;
+  parcels: CourierParcel[];
+  serviceLevelId: number;
   orderNumber: string;
   recipientName: string;
   recipientPhone: string;
   recipientEmail?: string | null;
-  buildingType?: string | null;
   buildingName?: string | null;
   deliveryInstructions?: string | null;
 }): Promise<CourierShipmentResult> {
-  const res = await tcgFetch<any>('shipments', {
+  const res = await courierFetch<any>('/v3/shipments', {
     method: 'POST',
     body: JSON.stringify({
       collection_address: collectionAddress(),
-      delivery_address: params.deliveryAddress,
-      parcel: params.parcel,
-      // Order reference the courier shows on the waybill.
+      delivery_address: params.delivery,
+      parcels: params.parcels,
+      service_level_id: params.serviceLevelId,
       order_reference: params.orderNumber,
-      customer: {
-        name: params.recipientName,
-        phone: params.recipientPhone,
-        email: params.recipientEmail ?? undefined,
-      },
-      building_type: params.buildingType ?? undefined,
-      building_name: params.buildingName ?? undefined,
+      // Each contact needs an email address or a mobile number.
+      contacts: [
+        {
+          name: params.recipientName,
+          email: params.recipientEmail ?? undefined,
+          mobile: params.recipientPhone || undefined,
+        },
+      ],
+      building: params.buildingName ?? undefined,
       instructions: params.deliveryInstructions ?? undefined,
     }),
   });
@@ -215,15 +246,23 @@ export async function createCourierShipment(params: {
 
   const data: any = res.data;
   const shipmentId = data?.id ?? data?.shipment_id ?? null;
-  const waybill =
-    data?.waybill_number ?? data?.waybill ?? data?.tracking_number ?? data?.tracking ?? null;
+  const trackingReference =
+    data?.tracking_reference ?? data?.provider_shipment_id ?? data?.waybill ?? data?.tracking_number ?? null;
 
-  return { ok: true, shipmentId: shipmentId != null ? String(shipmentId) : undefined, waybill: waybill != null ? String(waybill) : undefined, raw: data };
+  return {
+    ok: true,
+    shipmentId: shipmentId != null ? String(shipmentId) : undefined,
+    trackingReference: trackingReference != null ? String(trackingReference) : undefined,
+    raw: data,
+  };
 }
 
 /** Tracking events for a shipment. */
-export async function getCourierTracking(shipmentId: string): Promise<{ ok: boolean; status?: string; events?: unknown[]; error?: string }> {
-  const res = await tcgFetch<any>(`tracking/shipments/${encodeURIComponent(shipmentId)}`, { method: 'GET' });
+export async function getCourierTracking(trackingReference: string): Promise<{ ok: boolean; status?: string; events?: unknown[]; error?: string }> {
+  const res = await courierFetch<any>(
+    `/v3/tracking/shipments?tracking_reference=${encodeURIComponent(trackingReference)}`,
+    { method: 'GET' },
+  );
   if (!res.ok) return { ok: false, error: res.error ?? `The Courier Guy returned ${res.status}` };
   const data: any = res.data;
   const events = Array.isArray(data) ? data : (data?.tracking_events ?? data?.events ?? []);
@@ -231,9 +270,9 @@ export async function getCourierTracking(shipmentId: string): Promise<{ ok: bool
   return { ok: true, status, events };
 }
 
-/** The waybill PDF for a shipment (a signed URL on their S3 bucket). */
+/** The waybill PDF link for a shipment (expires after 24 hours). */
 export async function getWaybillUrl(shipmentId: string): Promise<string | null> {
-  const url = new URL(`generate/waybill/${encodeURIComponent(shipmentId)}`, `${BASE.replace(/\/+$/, '')}/`);
-  for (const [key, value] of Object.entries(authParams())) url.searchParams.set(key, value);
-  return url.toString();
+  const res = await courierFetch<any>(`/v3/shipments/${encodeURIComponent(shipmentId)}/label`, { method: 'GET' });
+  const url = (res.data as any)?.link ?? (res.data as any)?.url ?? (res.data as any)?.label ?? null;
+  return url ? String(url) : null;
 }

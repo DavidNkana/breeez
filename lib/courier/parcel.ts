@@ -29,17 +29,20 @@ const PARCEL_CM = {
 /** Parcels above this weight need a special arrangement, so we cap the quote. */
 const MAX_ESTIMATED_KG = 30;
 
-export function estimateParcel(itemCount: number): CourierParcel {
+export function estimateParcel(itemCount: number): CourierParcel[] {
   const count = Math.max(1, Math.floor(itemCount || 1));
   const actualKg = count * ITEM_WEIGHT_KG;
   // Volume-based weight (the courier bills the greater of actual vs volumetric).
   const volumetricKg = (ITEM_VOLUME_CM3 * count) / 5000;
   const weight = Math.min(MAX_ESTIMATED_KG, Math.max(actualKg, volumetricKg));
 
-  return {
-    weight: Number(weight.toFixed(2)),
-    length: PARCEL_CM.length,
-    width: PARCEL_CM.width,
-    height: PARCEL_CM.height,
-  };
+  // The courier expects the parcels as an array of submitted_* fields.
+  return [
+    {
+      submitted_length_cm: PARCEL_CM.length,
+      submitted_width_cm: PARCEL_CM.width,
+      submitted_height_cm: PARCEL_CM.height,
+      submitted_weight_kg: Number(weight.toFixed(2)),
+    },
+  ];
 }
